@@ -32,6 +32,7 @@ export function createApp() {
       ...env.clientUrl.split(",").map((s) => s.trim()),
       "http://localhost:5173",
       "https://client-lake-theta-38.vercel.app",
+      "https://sdl-trip-2026.vercel.app",
     ].filter(Boolean)
   );
 
