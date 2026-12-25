@@ -57,7 +57,7 @@ export function createApp() {
   app.use("/api", apiLimiter);
   app.use("/api/auth/login", authLimiter);
 
-  app.get("/api/health", (_req, res) => {
+  app.get(["/", "/api/health"], (_req, res) => {
     res.json({
       success: true,
       service: "TripLedger API",
@@ -86,3 +86,7 @@ export function createApp() {
 
   return app;
 }
+
+const app = createApp();
+
+export default app;
