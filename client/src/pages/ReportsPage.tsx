@@ -31,7 +31,7 @@ export function ReportsPage() {
       <div>
         <h1 className="font-heading text-xl sm:text-2xl font-bold">Reports & Exports</h1>
         <p className="text-xs sm:text-sm text-muted-foreground">
-          Download reconciled PDF statements and multi-sheet Excel workbooks
+          Download a simple trip summary as PDF or Excel
         </p>
       </div>
 
@@ -46,8 +46,7 @@ export function ReportsPage() {
                 </div>
                 <h3 className="font-heading text-base font-bold">Complete Trip PDF Report</h3>
                 <p className="text-xs text-muted-foreground">
-                  Includes trip overview, family & individual summaries, category, destination, and
-                  daily expenditure tables.
+                  A short report with totals, family shares, person shares, expenses, and places.
                 </p>
               </div>
               <Button
@@ -74,8 +73,7 @@ export function ReportsPage() {
                 </div>
                 <h3 className="font-heading text-base font-bold">Complete Excel Workbook (.xlsx)</h3>
                 <p className="text-xs text-muted-foreground">
-                  7 reconciled sheets: Overview, All Expenses, Family Summary, Individual Summary,
-                  Category Summary, Daily Summary, Destination Summary.
+                  Five clear sheets: Summary, Expenses, Families, People, and Places.
                 </p>
               </div>
               <Button

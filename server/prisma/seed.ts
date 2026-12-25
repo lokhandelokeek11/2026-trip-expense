@@ -205,10 +205,20 @@ async function main() {
       tripId: trip.id,
       name: "Tirupati",
       arrivalDate: new Date("2026-12-25T00:00:00.000Z"),
-      departureDate: new Date("2026-12-27T00:00:00.000Z"),
+      departureDate: new Date("2026-12-26T00:00:00.000Z"),
       sortOrder: 1,
       hotelName: "Tirupati Hotel",
       notes: "Tirupati hotel booking ₹16,000; advance ₹2,000 paid on 06 Dec, remaining ₹14,000",
+    },
+  });
+
+  const mysore = await prisma.destination.create({
+    data: {
+      tripId: trip.id,
+      name: "Mysore",
+      arrivalDate: new Date("2026-12-27T00:00:00.000Z"),
+      departureDate: new Date("2026-12-28T00:00:00.000Z"),
+      sortOrder: 2,
     },
   });
 
@@ -216,37 +226,46 @@ async function main() {
     data: {
       tripId: trip.id,
       name: "Ooty",
-      arrivalDate: new Date("2026-12-28T00:00:00.000Z"),
+      arrivalDate: new Date("2026-12-29T00:00:00.000Z"),
       departureDate: new Date("2026-12-30T00:00:00.000Z"),
-      sortOrder: 2,
+      sortOrder: 3,
       hotelName: "Ooty Hotel",
       notes: "Ooty hotel ₹32,988 paid in full on 21 Nov",
     },
   });
 
-  const travel = await prisma.destination.create({
+  const coorg = await prisma.destination.create({
     data: {
       tripId: trip.id,
-      name: "Travel",
-      arrivalDate: new Date("2026-12-25T00:00:00.000Z"),
+      name: "Coorg",
+      arrivalDate: new Date("2026-12-31T00:00:00.000Z"),
+      departureDate: new Date("2027-01-01T00:00:00.000Z"),
+      sortOrder: 4,
+    },
+  });
+
+  const coimbatore = await prisma.destination.create({
+    data: {
+      tripId: trip.id,
+      name: "Coimbatore",
+      arrivalDate: new Date("2027-01-02T00:00:00.000Z"),
       departureDate: new Date("2027-01-04T00:00:00.000Z"),
-      sortOrder: 3,
-      notes: "MakeMyTrip hotel, tempo, flight, and train bookings",
+      sortOrder: 5,
     },
   });
 
   const dayConfigs = [
-    { date: "2026-12-25", destinationId: tirupati.id, notes: "Trip start" },
+    { date: "2026-12-25", destinationId: tirupati.id, notes: "Trip start — Tirupati" },
     { date: "2026-12-26", destinationId: tirupati.id, notes: "Tirupati" },
-    { date: "2026-12-27", destinationId: tirupati.id, notes: "Tirupati" },
-    { date: "2026-12-28", destinationId: ooty.id, notes: "Ooty" },
+    { date: "2026-12-27", destinationId: mysore.id, notes: "Mysore" },
+    { date: "2026-12-28", destinationId: mysore.id, notes: "Mysore" },
     { date: "2026-12-29", destinationId: ooty.id, notes: "Ooty" },
     { date: "2026-12-30", destinationId: ooty.id, notes: "Ooty" },
-    { date: "2026-12-31", destinationId: travel.id, notes: "Onward travel" },
-    { date: "2027-01-01", destinationId: travel.id, notes: "Onward travel" },
-    { date: "2027-01-02", destinationId: travel.id, notes: "Onward travel" },
-    { date: "2027-01-03", destinationId: travel.id, notes: "Onward travel" },
-    { date: "2027-01-04", destinationId: travel.id, notes: "Return" },
+    { date: "2026-12-31", destinationId: coorg.id, notes: "Coorg" },
+    { date: "2027-01-01", destinationId: coorg.id, notes: "Coorg" },
+    { date: "2027-01-02", destinationId: coimbatore.id, notes: "Coimbatore" },
+    { date: "2027-01-03", destinationId: coimbatore.id, notes: "Coimbatore" },
+    { date: "2027-01-04", destinationId: coimbatore.id, notes: "Return" },
   ];
 
   for (let i = 0; i < dayConfigs.length; i++) {
@@ -412,7 +431,7 @@ async function main() {
       title: "MakeMyTrip Hotel",
       amountPaise: hotelAmount,
       expenseDate: new Date("2026-11-19T00:00:00.000Z"),
-      destinationId: travel.id,
+      destinationId: tirupati.id,
       categoryId: categoryMap.accommodation.id,
       subcategoryId: categoryMap.accommodation.subIds["Hotel"],
       sharingType: SharingType.CUSTOM_SPLIT,
@@ -442,7 +461,7 @@ async function main() {
       title: "Tempo",
       amountPaise: tempoAmount,
       expenseDate: new Date("2026-11-21T00:00:00.000Z"),
-      destinationId: travel.id,
+      destinationId: tirupati.id,
       categoryId: categoryMap.transportation.id,
       subcategoryId: categoryMap.transportation.subIds["Tempo"],
       sharingType: SharingType.ALL_MEMBERS,
@@ -460,7 +479,7 @@ async function main() {
       title: "Flight",
       amountPaise: flightAmount,
       expenseDate: new Date("2026-11-20T00:00:00.000Z"),
-      destinationId: travel.id,
+      destinationId: tirupati.id,
       categoryId: categoryMap.transportation.id,
       subcategoryId: categoryMap.transportation.subIds["Flight"],
       sharingType: SharingType.ALL_MEMBERS,
@@ -479,7 +498,7 @@ async function main() {
       title: "Train booking",
       amountPaise: trainAmount,
       expenseDate: new Date("2026-11-22T00:00:00.000Z"),
-      destinationId: travel.id,
+      destinationId: tirupati.id,
       categoryId: categoryMap.transportation.id,
       subcategoryId: categoryMap.transportation.subIds["Train"],
       sharingType: SharingType.ALL_MEMBERS,

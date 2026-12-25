@@ -25,6 +25,10 @@ export function errorHandler(
     );
   }
 
+  if (err instanceof Prisma.PrismaClientInitializationError) {
+    return sendError(res, "Database connection failed", 503);
+  }
+
   if (err instanceof Prisma.PrismaClientKnownRequestError) {
     if (err.code === "P2002") {
       return sendError(res, "Duplicate record violates a unique constraint", 409);

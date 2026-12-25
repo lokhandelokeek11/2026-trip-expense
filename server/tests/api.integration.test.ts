@@ -352,7 +352,7 @@ describe("TripLedger Full-Stack API & Business Logic Tests", () => {
     expect(countInDb).toBe(1);
   });
 
-  it("exports valid Trip PDF, Family PDF, Member PDF, and 7-sheet Excel workbook", async () => {
+  it("exports valid Trip PDF, Family PDF, Member PDF, and Excel workbook", async () => {
     const pdfRes = await request(app)
       .get(`/api/reports/trip?tripId=${testTripId}&format=pdf`)
       .set("Authorization", `Bearer ${adminToken}`);

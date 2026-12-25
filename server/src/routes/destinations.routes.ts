@@ -1,9 +1,10 @@
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../config/prisma";
-import { authenticate, requireAdmin } from "../middleware/auth";
+import { authenticate } from "../middleware/auth";
 import { AppError, paramStr, sendSuccess } from "../utils/apiResponse";
 import { recordAuditLog } from "../utils/audit";
+import { syncTripCalendar } from "../services/tripCalendar.service";
 
 const router = Router();
 router.use(authenticate);
@@ -37,7 +38,7 @@ router.get("/", async (req, res, next) => {
   }
 });
 
-router.post("/", requireAdmin, async (req, res, next) => {
+router.post("/", async (req, res, next) => {
   try {
     const body = createDestinationSchema.parse(req.body);
     const arrival = new Date(body.arrivalDate);
@@ -65,21 +66,34 @@ router.post("/", requireAdmin, async (req, res, next) => {
       ipAddress: req.ip,
     });
 
+    await syncTripCalendar(destination.tripId);
+
     return sendSuccess(res, destination, "Destination created", 201);
   } catch (err) {
     next(err);
   }
 });
 
-router.patch("/:id", requireAdmin, async (req, res, next) => {
+router.patch("/:id", async (req, res, next) => {
   try {
     const body = updateDestinationSchema.parse(req.body);
+    const existing = await prisma.destination.findUnique({ where: { id: paramStr(req.params.id) } });
+    if (!existing) {
+      throw new AppError("Destination not found", 404);
+    }
+
+    const arrival = body.arrivalDate ? new Date(body.arrivalDate) : existing.arrivalDate;
+    const departure = body.departureDate ? new Date(body.departureDate) : existing.departureDate;
+    if (isNaN(arrival.getTime()) || isNaN(departure.getTime()) || departure < arrival) {
+      throw new AppError("Invalid arrival/departure dates", 400);
+    }
+
     const destination = await prisma.destination.update({
-      where: { id: paramStr(req.params.id) },
+      where: { id: existing.id },
       data: {
         ...body,
-        ...(body.arrivalDate ? { arrivalDate: new Date(body.arrivalDate) } : {}),
-        ...(body.departureDate ? { departureDate: new Date(body.departureDate) } : {}),
+        ...(body.arrivalDate ? { arrivalDate: arrival } : {}),
+        ...(body.departureDate ? { departureDate: departure } : {}),
       },
     });
 
@@ -93,6 +107,8 @@ router.patch("/:id", requireAdmin, async (req, res, next) => {
       details: body as Record<string, unknown>,
       ipAddress: req.ip,
     });
+
+    await syncTripCalendar(destination.tripId);
 
     return sendSuccess(res, destination, "Destination updated");
   } catch (err) {

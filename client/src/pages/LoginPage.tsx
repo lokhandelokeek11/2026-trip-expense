@@ -52,7 +52,7 @@ export function LoginPage() {
             <div>
               <h2 className="font-heading text-lg font-semibold">Sign in to your trip</h2>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Family South India Trip 2026–27 • 25 Dec 2026 – 4 Jan 2027
+                Family South India Trip 2026–27
               </p>
             </div>
 

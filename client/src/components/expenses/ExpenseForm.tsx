@@ -12,9 +12,11 @@ import {
   ChevronDown,
   ChevronUp,
 } from "lucide-react";
-import { Expense, PaymentMode, SharingType } from "@/types";
+import { Category, Expense, PaymentMode, SharingType } from "@/types";
 import { useTrip } from "@/context/TripContext";
+import { useAuth } from "@/context/AuthContext";
 import { apiRequest } from "@/lib/api";
+import { AddCategoryModal } from "@/components/expenses/AddCategoryModal";
 import { queueOfflineExpense } from "@/lib/syncEngine";
 import {
   allocateEvenlyPaise,
@@ -51,7 +53,9 @@ export function ExpenseForm({ existingExpense, onSuccess, onCancel }: ExpenseFor
     refreshAll,
     refreshQueue,
   } = useTrip();
+  const { isAdmin } = useAuth();
   const { showToast } = useToast();
+  const [categoryModalOpen, setCategoryModalOpen] = useState(false);
 
   const isEditing = Boolean(existingExpense);
 
@@ -107,10 +111,19 @@ export function ExpenseForm({ existingExpense, onSuccess, onCancel }: ExpenseFor
     return map;
   });
 
+  const destinationForDate = (date: string) =>
+    destinations.find((dest) => {
+      const from = dest.arrivalDate.slice(0, 10);
+      const to = dest.departureDate.slice(0, 10);
+      return from <= date && date <= to;
+    });
+
   // Ensure default selections populate once context loads
   useEffect(() => {
-    if (!destinationId && destinations.length > 0) setDestinationId(destinations[0].id);
-  }, [destinations, destinationId]);
+    if (!destinationId && destinations.length > 0) {
+      setDestinationId(destinationForDate(expenseDate)?.id || destinations[0].id);
+    }
+  }, [destinations, destinationId, expenseDate]);
 
   useEffect(() => {
     if (!categoryId && categories.length > 0) {
@@ -361,6 +374,7 @@ export function ExpenseForm({ existingExpense, onSuccess, onCancel }: ExpenseFor
   };
 
   return (
+    <>
     <form onSubmit={handleSubmit} className="space-y-5">
       {!isOnline && !isEditing && (
         <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
@@ -411,7 +425,12 @@ export function ExpenseForm({ existingExpense, onSuccess, onCancel }: ExpenseFor
             id="exp-date"
             type="date"
             value={expenseDate}
-            onChange={(e) => setExpenseDate(e.target.value)}
+            onChange={(e) => {
+              const nextDate = e.target.value;
+              setExpenseDate(nextDate);
+              const matchingDest = destinationForDate(nextDate);
+              if (matchingDest) setDestinationId(matchingDest.id);
+            }}
             required
           />
         </div>
@@ -448,7 +467,18 @@ export function ExpenseForm({ existingExpense, onSuccess, onCancel }: ExpenseFor
         </div>
 
         <div>
-          <Label htmlFor="exp-cat">Main Category *</Label>
+          <div className="flex items-center justify-between gap-2">
+            <Label htmlFor="exp-cat">Main Category *</Label>
+            {isAdmin && activeTrip && (
+              <button
+                type="button"
+                onClick={() => setCategoryModalOpen(true)}
+                className="text-xs font-medium text-emerald-700 hover:underline"
+              >
+                + Add category
+              </button>
+            )}
+          </div>
           <Select
             id="exp-cat"
             value={categoryId}
@@ -771,5 +801,18 @@ export function ExpenseForm({ existingExpense, onSuccess, onCancel }: ExpenseFor
         </Button>
       </div>
     </form>
+    {activeTrip && (
+      <AddCategoryModal
+        open={categoryModalOpen}
+        tripId={activeTrip.id}
+        onClose={() => setCategoryModalOpen(false)}
+        onCreated={async (category: Category) => {
+          await refreshAll();
+          setCategoryId(category.id);
+          setSubcategoryId(category.subcategories?.[0]?.id || "");
+        }}
+      />
+    )}
+    </>
   );
 }

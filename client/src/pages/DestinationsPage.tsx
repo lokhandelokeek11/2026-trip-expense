@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useState } from "react";
 import { MapPin, Hotel, Pencil, Plus } from "lucide-react";
 import { Destination } from "@/types";
 import { useTrip } from "@/context/TripContext";
-import { useAuth } from "@/context/AuthContext";
 import { apiRequest } from "@/lib/api";
 import { formatDateIN, formatINR } from "@/lib/utils";
 import {
@@ -27,7 +26,6 @@ interface DestinationAnalyticsItem extends Destination {
 
 export function DestinationsPage() {
   const { activeTrip, refreshAll } = useTrip();
-  const { isAdmin } = useAuth();
   const { showToast } = useToast();
 
   const [destinations, setDestinations] = useState<DestinationAnalyticsItem[]>([]);
@@ -122,11 +120,9 @@ export function DestinationsPage() {
             Route expenditure, hotel stays, and category splits across every stop
           </p>
         </div>
-        {isAdmin && (
-          <Button onClick={() => openModal()}>
-            <Plus className="h-4 w-4" /> Add Destination
-          </Button>
-        )}
+        <Button onClick={() => openModal()}>
+          <Plus className="h-4 w-4" /> Add Destination
+        </Button>
       </div>
 
       {loading ? (
@@ -191,13 +187,11 @@ export function DestinationsPage() {
                   </div>
                 )}
 
-                {isAdmin && (
-                  <div className="flex justify-end">
-                    <Button size="sm" variant="outline" onClick={() => openModal(dest)}>
-                      <Pencil className="h-3.5 w-3.5" /> Edit
-                    </Button>
-                  </div>
-                )}
+                <div className="flex justify-end">
+                  <Button size="sm" variant="outline" onClick={() => openModal(dest)}>
+                    <Pencil className="h-3.5 w-3.5" /> Edit
+                  </Button>
+                </div>
               </CardContent>
             </Card>
           ))}

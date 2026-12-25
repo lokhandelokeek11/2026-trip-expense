@@ -4,6 +4,7 @@ import helmet from "helmet";
 import morgan from "morgan";
 import rateLimit from "express-rate-limit";
 import { env } from "./config/env";
+import { prisma } from "./config/prisma";
 import { errorHandler } from "./middleware/error";
 import authRoutes from "./routes/auth.routes";
 import tripsRoutes from "./routes/trips.routes";
@@ -26,9 +27,23 @@ export function createApp() {
     })
   );
 
+  const allowedOrigins = new Set(
+    [
+      ...env.clientUrl.split(",").map((s) => s.trim()),
+      "http://localhost:5173",
+      "https://client-lake-theta-38.vercel.app",
+    ].filter(Boolean)
+  );
+
   app.use(
     cors({
-      origin: env.clientUrl.split(",").map((s) => s.trim()),
+      origin: (origin, callback) => {
+        if (!origin || allowedOrigins.has(origin)) {
+          callback(null, true);
+          return;
+        }
+        callback(null, false);
+      },
       credentials: true,
     })
   );
@@ -64,6 +79,32 @@ export function createApp() {
       status: "ok",
       timestamp: new Date().toISOString(),
     });
+  });
+
+  app.get("/api/health/db", async (_req, res) => {
+    try {
+      await prisma.$queryRaw`SELECT 1`;
+      res.json({
+        success: true,
+        service: "TripLedger API",
+        database: "ok",
+        timestamp: new Date().toISOString(),
+      });
+    } catch (err) {
+      const code =
+        err && typeof err === "object" && "code" in err && typeof err.code === "string"
+          ? err.code
+          : err instanceof Error
+            ? err.name
+            : "UNKNOWN";
+      console.error("Database health check failed:", err);
+      res.status(503).json({
+        success: false,
+        service: "TripLedger API",
+        database: "error",
+        code,
+      });
+    }
   });
 
   app.use("/api/auth", authRoutes);

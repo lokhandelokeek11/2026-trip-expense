@@ -14,7 +14,8 @@ import {
   Clock,
   ReceiptText,
 } from "lucide-react";
-import { Expense } from "@/types";
+import { Expense, PaymentMode } from "@/types";
+import { AddCategoryModal } from "@/components/expenses/AddCategoryModal";
 import { useAuth } from "@/context/AuthContext";
 import { useTrip } from "@/context/TripContext";
 import { apiRequest, getAuthorizedFileUrl } from "@/lib/api";
@@ -65,8 +66,10 @@ export function ExpensesPage() {
   const [categoryId, setCategoryId] = useState(searchParams.get("categoryId") || "");
   const [familyId, setFamilyId] = useState(searchParams.get("familyId") || "");
   const [memberId, setMemberId] = useState("");
+  const [paymentMode, setPaymentMode] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  const [categoryModalOpen, setCategoryModalOpen] = useState(false);
 
   const [selectedExpense, setSelectedExpense] = useState<Expense | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Expense | null>(null);
@@ -87,6 +90,7 @@ export function ExpensesPage() {
       if (categoryId) params.set("categoryId", categoryId);
       if (familyId) params.set("familyId", familyId);
       if (memberId) params.set("memberId", memberId);
+      if (paymentMode) params.set("paymentMode", paymentMode);
       if (dateFrom) params.set("dateFrom", dateFrom);
       if (dateTo) params.set("dateTo", dateTo);
 
@@ -97,7 +101,7 @@ export function ExpensesPage() {
     } finally {
       setLoading(false);
     }
-  }, [activeTrip, search, destinationId, categoryId, familyId, memberId, dateFrom, dateTo]);
+  }, [activeTrip, search, destinationId, categoryId, familyId, memberId, paymentMode, dateFrom, dateTo]);
 
   useEffect(() => {
     loadExpenses();
@@ -140,7 +144,91 @@ export function ExpensesPage() {
     }
   };
 
-  const totalFilteredPaise = expenses.reduce((s, e) => s + e.amountPaise, 0);
+  const selectedDestination = destinations.find((d) => d.id === destinationId);
+  const selectedCategory = categories.find((c) => c.id === categoryId);
+  const selectedFamily = families.find((f) => f.id === familyId);
+  const selectedMember = members.find((m) => m.id === memberId);
+  const hasActiveFilters = Boolean(
+    search.trim() || destinationId || categoryId || familyId || memberId || paymentMode || dateFrom || dateTo
+  );
+
+  const expenseSharePaise = (expense: Expense) => {
+    if (memberId) {
+      return expense.splits.find((split) => split.memberId === memberId)?.allocatedAmountPaise || 0;
+    }
+    if (familyId) {
+      return expense.splits
+        .filter((split) => split.familyId === familyId)
+        .reduce((sum, split) => sum + split.allocatedAmountPaise, 0);
+    }
+    return expense.amountPaise;
+  };
+
+  const totalFilteredPaise = expenses.reduce((sum, expense) => sum + expenseSharePaise(expense), 0);
+  const categoryBreakdown = Object.values(
+    expenses.reduce<Record<string, { name: string; totalPaise: number; count: number }>>((acc, expense) => {
+      const key = expense.category.id;
+      if (!acc[key]) acc[key] = { name: expense.category.name, totalPaise: 0, count: 0 };
+      acc[key].totalPaise += expenseSharePaise(expense);
+      acc[key].count += 1;
+      return acc;
+    }, {})
+  ).sort((a, b) => b.totalPaise - a.totalPaise);
+
+  const destinationBreakdown = Object.values(
+    expenses.reduce<Record<string, { name: string; totalPaise: number; count: number }>>((acc, expense) => {
+      const key = expense.destination.id;
+      if (!acc[key]) acc[key] = { name: expense.destination.name, totalPaise: 0, count: 0 };
+      acc[key].totalPaise += expenseSharePaise(expense);
+      acc[key].count += 1;
+      return acc;
+    }, {})
+  ).sort((a, b) => b.totalPaise - a.totalPaise);
+
+  const familyBreakdown = Object.values(
+    expenses.reduce<Record<string, { name: string; totalPaise: number }>>((acc, expense) => {
+      for (const split of expense.splits) {
+        if (familyId && split.familyId !== familyId) continue;
+        if (memberId && split.memberId !== memberId) continue;
+        const key = split.familyId;
+        if (!acc[key]) acc[key] = { name: split.family.name, totalPaise: 0 };
+        acc[key].totalPaise += split.allocatedAmountPaise;
+      }
+      return acc;
+    }, {})
+  ).sort((a, b) => b.totalPaise - a.totalPaise);
+
+  const filterTitle = selectedDestination
+    ? `Spent in ${selectedDestination.name}`
+    : selectedMember
+      ? `${selectedMember.name}'s share`
+      : selectedFamily
+        ? `${selectedFamily.name} share`
+        : selectedCategory
+          ? `Spent on ${selectedCategory.name}`
+          : "Total spent";
+
+  const activeFilterLabels = [
+    selectedDestination?.name,
+    selectedCategory?.name,
+    selectedFamily?.name,
+    selectedMember?.name,
+    paymentMode ? formatPaymentMode(paymentMode) : "",
+    dateFrom ? `From ${dateFrom}` : "",
+    dateTo ? `To ${dateTo}` : "",
+    search.trim() ? `Search: ${search.trim()}` : "",
+  ].filter(Boolean);
+
+  const clearFilters = () => {
+    setSearch("");
+    setDestinationId("");
+    setCategoryId("");
+    setFamilyId("");
+    setMemberId("");
+    setPaymentMode("");
+    setDateFrom("");
+    setDateTo("");
+  };
 
   return (
     <div className="space-y-5">
@@ -148,8 +236,8 @@ export function ExpensesPage() {
         <div>
           <h1 className="font-heading text-xl sm:text-2xl font-bold">Expense Ledger</h1>
           <p className="text-xs sm:text-sm text-muted-foreground">
-            {expenses.length} expenses • Filtered Total:{" "}
-            <span className="font-semibold text-foreground">{formatINR(totalFilteredPaise)}</span>
+            {expenses.length} {expenses.length === 1 ? "expense" : "expenses"}
+            {hasActiveFilters ? " matching the current filters" : " recorded"}
           </p>
         </div>
 
@@ -267,14 +355,31 @@ export function ExpensesPage() {
               ))}
             </Select>
 
-            <Select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-              <option value="">All Categories</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </Select>
+            <div className="flex gap-2">
+              <Select
+                className="flex-1"
+                value={categoryId}
+                onChange={(e) => setCategoryId(e.target.value)}
+              >
+                <option value="">All Categories</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </Select>
+              {isAdmin && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="shrink-0"
+                  onClick={() => setCategoryModalOpen(true)}
+                >
+                  <Plus className="h-4 w-4" />
+                  Category
+                </Button>
+              )}
+            </div>
 
             <Select value={familyId} onChange={(e) => setFamilyId(e.target.value)}>
               <option value="">All Families</option>
@@ -286,12 +391,29 @@ export function ExpensesPage() {
             </Select>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <Select value={memberId} onChange={(e) => setMemberId(e.target.value)}>
               <option value="">All Travellers</option>
               {members.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.name}
+                </option>
+              ))}
+            </Select>
+            <Select value={paymentMode} onChange={(e) => setPaymentMode(e.target.value)}>
+              <option value="">All Payment Modes</option>
+              {(
+                [
+                  ["UPI", "UPI"],
+                  ["CASH", "Cash"],
+                  ["CREDIT_CARD", "Credit Card"],
+                  ["DEBIT_CARD", "Debit Card"],
+                  ["ONLINE_TRANSFER", "Online Transfer"],
+                  ["OTHER", "Other"],
+                ] as Array<[PaymentMode, string]>
+              ).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
                 </option>
               ))}
             </Select>
@@ -308,6 +430,102 @@ export function ExpensesPage() {
               aria-label="To date"
             />
           </div>
+
+          {hasActiveFilters && (
+            <div className="flex justify-end">
+              <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
+                Clear filters
+              </Button>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card className="border-emerald-200 bg-emerald-50/50 dark:border-emerald-900 dark:bg-emerald-950/20">
+        <CardContent className="p-4 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+            <div>
+              <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                {filterTitle}
+              </div>
+              <div className="font-heading text-2xl font-bold text-[#0f4c3a] dark:text-emerald-400">
+                {formatINR(totalFilteredPaise)}
+              </div>
+              <div className="text-xs text-muted-foreground mt-1">
+                {expenses.length} {expenses.length === 1 ? "bill" : "bills"}
+                {familyId || memberId ? " • showing the selected share, not the full bill" : ""}
+              </div>
+            </div>
+            {activeFilterLabels.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {activeFilterLabels.map((label) => (
+                  <Badge key={label} variant="success">
+                    {label}
+                  </Badge>
+                ))}
+              </div>
+            )}
+          </div>
+          {!destinationId && destinationBreakdown.length > 0 && (
+            <div className="space-y-2">
+              <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                By place
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                {destinationBreakdown.map((item) => (
+                  <div
+                    key={item.name}
+                    className="flex items-center justify-between rounded-xl border border-border bg-card px-3 py-2 text-xs"
+                  >
+                    <span>
+                      {item.name}
+                      <span className="text-muted-foreground"> • {item.count}</span>
+                    </span>
+                    <span className="font-semibold">{formatINR(item.totalPaise)}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          {categoryBreakdown.length > 0 && (
+            <div className="space-y-2">
+              <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                By category
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                {categoryBreakdown.map((item) => (
+                  <div
+                    key={item.name}
+                    className="flex items-center justify-between rounded-xl border border-border bg-card px-3 py-2 text-xs"
+                  >
+                    <span>
+                      {item.name}
+                      <span className="text-muted-foreground"> • {item.count}</span>
+                    </span>
+                    <span className="font-semibold">{formatINR(item.totalPaise)}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          {!familyId && !memberId && familyBreakdown.length > 0 && (
+            <div className="space-y-2">
+              <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                By family share
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                {familyBreakdown.map((item) => (
+                  <div
+                    key={item.name}
+                    className="flex items-center justify-between rounded-xl border border-border bg-card px-3 py-2 text-xs"
+                  >
+                    <span>{item.name}</span>
+                    <span className="font-semibold">{formatINR(item.totalPaise)}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </CardContent>
       </Card>
 
@@ -375,10 +593,12 @@ export function ExpensesPage() {
                 <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
                   <div className="text-left sm:text-right">
                     <div className="font-heading text-base sm:text-lg font-bold text-[#0f4c3a] dark:text-emerald-400">
-                      {formatINR(exp.amountPaise)}
+                      {formatINR(expenseSharePaise(exp))}
                     </div>
                     <div className="text-[11px] text-muted-foreground">
-                      Paid by {exp.paidByUser?.name || "Family lead"}
+                      {familyId || memberId
+                        ? `Bill ${formatINR(exp.amountPaise)} • Paid by ${exp.paidByUser?.name || "Family lead"}`
+                        : `Paid by ${exp.paidByUser?.name || "Family lead"}`}
                     </div>
                   </div>
                 </div>
@@ -529,6 +749,17 @@ export function ExpensesPage() {
           </div>
         )}
       </Modal>
+
+      {activeTrip && (
+        <AddCategoryModal
+          open={categoryModalOpen}
+          tripId={activeTrip.id}
+          onClose={() => setCategoryModalOpen(false)}
+          onCreated={async () => {
+            await refreshAll();
+          }}
+        />
+      )}
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}

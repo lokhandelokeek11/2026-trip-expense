@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useState } from "react";
 import { CalendarDays, MapPin, Pencil } from "lucide-react";
 import { Expense } from "@/types";
 import { useTrip } from "@/context/TripContext";
-import { useAuth } from "@/context/AuthContext";
 import { apiRequest } from "@/lib/api";
 import { formatDateIN, formatINR } from "@/lib/utils";
 import {
@@ -37,7 +36,6 @@ interface DailySummaryItem {
 
 export function DailySummaryPage() {
   const { activeTrip, destinations, refreshAll } = useTrip();
-  const { isAdmin } = useAuth();
   const { showToast } = useToast();
 
   const [days, setDays] = useState<DailySummaryItem[]>([]);
@@ -88,7 +86,8 @@ export function DailySummaryPage() {
       <div>
         <h1 className="font-heading text-xl sm:text-2xl font-bold">Daily Expense Timeline</h1>
         <p className="text-xs sm:text-sm text-muted-foreground">
-          Itinerary expenditure from 25 Dec 2026 to 4 Jan 2027. Click any date to view its bills.
+          Itinerary expenditure from {activeTrip ? formatDateIN(activeTrip.startDate) : "the trip start"} to{" "}
+          {activeTrip ? formatDateIN(activeTrip.endDate) : "the trip end"}. Click any date to view its bills.
         </p>
       </div>
 
@@ -146,7 +145,7 @@ export function DailySummaryPage() {
                   ))}
                 </div>
 
-                {isAdmin && day.tripDayId && (
+                {day.tripDayId && (
                   <div
                     className="flex justify-end"
                     onClick={(e) => {
@@ -218,7 +217,7 @@ export function DailySummaryPage() {
         )}
       </Modal>
 
-      {/* Edit Day Modal (Admin) */}
+      {/* Edit Day Modal */}
       <Modal
         open={Boolean(editingDay)}
         onClose={() => setEditingDay(null)}

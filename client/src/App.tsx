@@ -13,6 +13,7 @@ import { FamilyStatementsPage } from "@/pages/FamilyStatementsPage";
 import { IndividualStatementsPage } from "@/pages/IndividualStatementsPage";
 import { AnalyticsPage } from "@/pages/AnalyticsPage";
 import { DestinationsPage } from "@/pages/DestinationsPage";
+import { TripPlanPage } from "@/pages/TripPlanPage";
 import { BudgetPage } from "@/pages/BudgetPage";
 import { ReportsPage } from "@/pages/ReportsPage";
 import { MembersFamiliesPage } from "@/pages/MembersFamiliesPage";
@@ -76,6 +77,7 @@ export default function App() {
                 <Route path="families" element={<FamilyStatementsPage />} />
                 <Route path="individuals" element={<IndividualStatementsPage />} />
                 <Route path="analytics" element={<AnalyticsPage />} />
+                <Route path="trip-plan" element={<TripPlanPage />} />
                 <Route path="destinations" element={<DestinationsPage />} />
                 <Route path="budget" element={<BudgetPage />} />
                 <Route path="reports" element={<ReportsPage />} />

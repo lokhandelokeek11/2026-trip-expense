@@ -106,8 +106,16 @@ router.get("/", async (req, res, next) => {
             },
           }
         : {}),
-      ...(familyId ? { splits: { some: { familyId } } } : {}),
-      ...(memberId ? { splits: { some: { memberId } } } : {}),
+      ...(familyId || memberId
+        ? {
+            splits: {
+              some: {
+                ...(familyId ? { familyId } : {}),
+                ...(memberId ? { memberId } : {}),
+              },
+            },
+          }
+        : {}),
       ...(search
         ? {
             OR: [

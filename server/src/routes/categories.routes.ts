@@ -75,6 +75,13 @@ router.post("/", requireAdmin, async (req, res, next) => {
       throw new AppError("Category name must contain alphanumeric characters", 400);
     }
 
+    const existing = await prisma.category.findFirst({
+      where: { tripId: body.tripId, slug },
+    });
+    if (existing) {
+      throw new AppError(`Category "${existing.name}" already exists`, 409);
+    }
+
     const category = await prisma.$transaction(async (tx) => {
       const created = await tx.category.create({
         data: {

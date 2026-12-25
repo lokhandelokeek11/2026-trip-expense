@@ -1,9 +1,8 @@
 import PDFDocument from "pdfkit";
 import ExcelJS from "exceljs";
-import { formatINR, paiseToRupeesNumber } from "../utils/money";
+import { paiseToRupeesNumber } from "../utils/money";
 import {
   getCategoryAnalytics,
-  getDailyAnalytics,
   getDestinationAnalytics,
   getFamilyAnalytics,
   getIndividualAnalytics,
@@ -22,128 +21,224 @@ function formatDateDisplay(d: Date | string): string {
   });
 }
 
-function addPdfHeader(doc: PDFKit.PDFDocument, title: string, subtitle: string) {
-  doc
-    .rect(0, 0, doc.page.width, 86)
-    .fill("#0f4c3a");
-  doc
-    .fillColor("#ffffff")
-    .fontSize(20)
-    .font("Helvetica-Bold")
-    .text("TripLedger", 40, 22);
-  doc
-    .fontSize(10)
-    .font("Helvetica")
-    .fillColor("#d1fae5")
-    .text("Every Rupee. Every Journey. Accounted For.", 40, 48);
+function formatRs(paise: number): string {
+  const rupees = paiseToRupeesNumber(paise);
+  return `Rs. ${rupees.toLocaleString("en-IN", {
+    minimumFractionDigits: rupees % 1 === 0 ? 0 : 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+function ensureSpace(doc: PDFKit.PDFDocument, needed = 60) {
+  if (doc.y > doc.page.height - needed) {
+    doc.addPage();
+    doc.y = 48;
+  }
+}
+
+function addReportHeader(doc: PDFKit.PDFDocument, title: string, subtitle: string) {
+  doc.fillColor("#111827").font("Helvetica-Bold").fontSize(16).text("TripLedger", 48, 40);
+  doc.font("Helvetica").fontSize(9).fillColor("#4b5563").text("Trip expense report", 48, 60);
+
+  doc.font("Helvetica-Bold").fontSize(13).fillColor("#111827").text(title, 48, 40, {
+    align: "right",
+    width: doc.page.width - 96,
+  });
+  doc.font("Helvetica").fontSize(9).fillColor("#4b5563").text(subtitle, 48, 58, {
+    align: "right",
+    width: doc.page.width - 96,
+  });
 
   doc
-    .fillColor("#ffffff")
-    .fontSize(14)
-    .font("Helvetica-Bold")
-    .text(title, 40, 22, { align: "right", width: doc.page.width - 80 });
-  doc
-    .fontSize(9.5)
-    .font("Helvetica")
-    .fillColor("#d1fae5")
-    .text(subtitle, 40, 44, { align: "right", width: doc.page.width - 80 });
+    .moveTo(48, 82)
+    .lineTo(doc.page.width - 48, 82)
+    .strokeColor("#d1d5db")
+    .lineWidth(0.8)
+    .stroke();
 
-  doc.moveDown(3);
-  doc.fillColor("#0f172a");
-  doc.y = 104;
+  doc.y = 98;
+  doc.fillColor("#111827");
 }
 
 function addSectionTitle(doc: PDFKit.PDFDocument, title: string) {
-  if (doc.y > doc.page.height - 100) doc.addPage();
-  doc.moveDown(0.5);
-  doc.font("Helvetica-Bold").fontSize(12).fillColor("#0f4c3a").text(title);
-  doc
-    .moveTo(40, doc.y + 2)
-    .lineTo(doc.page.width - 40, doc.y + 2)
-    .strokeColor("#cbd5e1")
-    .lineWidth(0.75)
-    .stroke();
-  doc.moveDown(0.5);
-  doc.font("Helvetica").fontSize(9.5).fillColor("#1e293b");
+  ensureSpace(doc, 80);
+  doc.moveDown(0.6);
+  doc.font("Helvetica-Bold").fontSize(11).fillColor("#111827").text(title, 48, doc.y);
+  doc.moveDown(0.35);
 }
 
-function addTwoColRow(doc: PDFKit.PDFDocument, left: string, right: string, bold = false) {
-  if (doc.y > doc.page.height - 50) doc.addPage();
-  const y = doc.y;
-  doc.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(9.5);
-  doc.text(left, 44, y, { width: 340 });
-  doc.text(right, 384, y, { width: doc.page.width - 428, align: "right" });
-  doc.y = Math.max(doc.y, y + 14);
+function addTable(
+  doc: PDFKit.PDFDocument,
+  headers: string[],
+  rows: string[][],
+  widths: number[]
+) {
+  const startX = 48;
+  const rowHeight = 18;
+
+  const drawHeader = () => {
+    ensureSpace(doc, 40);
+    const y = doc.y;
+    doc.rect(startX, y, widths.reduce((s, w) => s + w, 0), rowHeight).fill("#f3f4f6");
+    doc.fillColor("#111827").font("Helvetica-Bold").fontSize(8.5);
+    let x = startX;
+    headers.forEach((header, i) => {
+      const align = i === headers.length - 1 ? "right" : "left";
+      doc.text(header, x + 6, y + 5, { width: widths[i] - 12, align });
+      x += widths[i];
+    });
+    doc.y = y + rowHeight;
+  };
+
+  drawHeader();
+
+  rows.forEach((row, rowIndex) => {
+    if (doc.y > doc.page.height - 56) {
+      doc.addPage();
+      doc.y = 48;
+      drawHeader();
+    }
+    const y = doc.y;
+    if (rowIndex % 2 === 1) {
+      doc.rect(startX, y, widths.reduce((s, w) => s + w, 0), rowHeight).fill("#fafafa");
+    }
+    doc.fillColor("#111827").font("Helvetica").fontSize(8.5);
+    let x = startX;
+    row.forEach((cell, i) => {
+      const align = i === row.length - 1 ? "right" : "left";
+      doc.text(cell, x + 6, y + 5, { width: widths[i] - 12, align, ellipsis: true });
+      x += widths[i];
+    });
+    doc.y = y + rowHeight;
+  });
+
+  doc
+    .moveTo(startX, doc.y)
+    .lineTo(startX + widths.reduce((s, w) => s + w, 0), doc.y)
+    .strokeColor("#e5e7eb")
+    .lineWidth(0.6)
+    .stroke();
+  doc.moveDown(0.4);
+}
+
+function addFooter(doc: PDFKit.PDFDocument) {
+  const range = doc.bufferedPageRange();
+  for (let i = 0; i < range.count; i++) {
+    doc.switchToPage(range.start + i);
+    const previousBottom = doc.page.margins.bottom;
+    doc.page.margins.bottom = 0;
+    doc
+      .font("Helvetica")
+      .fontSize(8)
+      .fillColor("#6b7280")
+      .text(`Page ${i + 1} of ${range.count}`, 48, doc.page.height - 28, {
+        width: doc.page.width - 96,
+        align: "right",
+        lineBreak: false,
+      });
+    doc.page.margins.bottom = previousBottom;
+  }
+}
+
+function keepSectionTogether(doc: PDFKit.PDFDocument, rowCount: number) {
+  const needed = 36 + rowCount * 18;
+  if (doc.y > doc.page.height - needed - 40) {
+    doc.addPage();
+    doc.y = 48;
+  }
 }
 
 export async function generateTripPdfBuffer(tripId: string): Promise<Buffer> {
-  const [overview, families, individuals, categories, daily, destinations] = await Promise.all([
+  const [overview, families, individuals, categories, destinations, expenses] = await Promise.all([
     getOverviewAnalytics(tripId),
     getFamilyAnalytics(tripId),
     getIndividualAnalytics(tripId),
     getCategoryAnalytics(tripId),
-    getDailyAnalytics(tripId),
     getDestinationAnalytics(tripId),
+    prisma.expense.findMany({
+      where: { tripId, deletedAt: null },
+      include: { destination: true, category: true },
+      orderBy: [{ expenseDate: "asc" }, { createdAt: "asc" }],
+    }),
   ]);
 
   return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ margin: 40, size: "A4" });
+    const doc = new PDFDocument({ margin: 48, size: "A4", bufferPages: true });
     const chunks: Buffer[] = [];
     doc.on("data", (c) => chunks.push(c));
     doc.on("end", () => resolve(Buffer.concat(chunks)));
     doc.on("error", reject);
 
-    addPdfHeader(
+    addReportHeader(
       doc,
-      "Complete Trip Financial Report",
-      `${overview.trip.name} (${formatDateDisplay(overview.trip.startDate)} – ${formatDateDisplay(overview.trip.endDate)})`
+      overview.trip.name,
+      `${formatDateDisplay(overview.trip.startDate)} to ${formatDateDisplay(overview.trip.endDate)}`
     );
 
-    addSectionTitle(doc, "1. Trip Summary");
-    addTwoColRow(doc, "Total Trip Expenditure", formatINR(overview.summary.totalExpenditurePaise), true);
-    addTwoColRow(doc, "Number of Travellers", String(overview.trip.memberCount));
-    addTwoColRow(doc, "Average Expenditure Per Person", formatINR(overview.summary.avgPerPersonPaise));
-    addTwoColRow(doc, "Total Expenses Recorded", String(overview.summary.expenseCount));
-    addTwoColRow(doc, "Average Daily Expenditure", formatINR(overview.summary.avgDailyPaise));
-    addTwoColRow(doc, "Configured Trip Budget", formatINR(overview.summary.totalBudgetPaise));
-    addTwoColRow(doc, "Remaining Budget", formatINR(overview.summary.remainingBudgetPaise));
+    addSectionTitle(doc, "1. Summary");
+    addTable(
+      doc,
+      ["Item", "Value"],
+      [
+        ["Total spent", formatRs(overview.summary.totalExpenditurePaise)],
+        ["People", String(overview.trip.memberCount)],
+        ["Average per person", formatRs(overview.summary.avgPerPersonPaise)],
+        ["Bills recorded", String(overview.summary.expenseCount)],
+      ],
+      [360, 139]
+    );
 
-    addSectionTitle(doc, "2. Family-Wise Expenditure Summary");
-    for (const fam of families) {
-      addTwoColRow(
+    addSectionTitle(doc, "2. Family shares");
+    addTable(
+      doc,
+      ["Family", "Members", "Share"],
+      families.map((fam) => [fam.familyName, String(fam.memberCount), formatRs(fam.totalPaise)]),
+      [250, 90, 159]
+    );
+
+    addSectionTitle(doc, "3. Person shares");
+    addTable(
+      doc,
+      ["Name", "Family", "Share"],
+      individuals.map((ind) => [ind.name, ind.familyName, formatRs(ind.totalPaise)]),
+      [200, 160, 139]
+    );
+
+    addSectionTitle(doc, "4. Expenses");
+    addTable(
+      doc,
+      ["Date", "Expense", "Place", "Amount"],
+      expenses.map((exp) => [
+        formatDateDisplay(exp.expenseDate),
+        exp.title,
+        exp.destination.name,
+        formatRs(exp.amountPaise),
+      ]),
+      [80, 210, 90, 119]
+    );
+
+    keepSectionTogether(doc, destinations.length + 2);
+    addSectionTitle(doc, "5. Places");
+    addTable(
+      doc,
+      ["Place", "Bills", "Amount"],
+      destinations.map((dest) => [dest.name, String(dest.expenseCount), formatRs(dest.totalPaise)]),
+      [250, 90, 159]
+    );
+
+    const usedCategories = categories.filter((cat) => cat.totalPaise > 0);
+    if (usedCategories.length > 0) {
+      keepSectionTogether(doc, usedCategories.length + 2);
+      addSectionTitle(doc, "6. Categories");
+      addTable(
         doc,
-        `${fam.familyName} (${fam.memberCount} members | Avg ${formatINR(fam.avgPerMemberPaise)}/person)`,
-        formatINR(fam.totalPaise),
-        true
+        ["Category", "Bills", "Amount"],
+        usedCategories.map((cat) => [cat.name, String(cat.expenseCount), formatRs(cat.totalPaise)]),
+        [250, 90, 159]
       );
     }
 
-    addSectionTitle(doc, "3. Individual Traveller Summary");
-    for (const ind of individuals) {
-      addTwoColRow(doc, `${ind.name} (${ind.familyName})`, formatINR(ind.totalPaise));
-    }
-
-    addSectionTitle(doc, "4. Category-Wise Breakdown");
-    for (const cat of categories) {
-      if (cat.totalPaise > 0 || cat.expenseCount > 0) {
-        addTwoColRow(doc, `${cat.name} (${cat.expenseCount} expenses, ${cat.sharePct}%)`, formatINR(cat.totalPaise));
-      }
-    }
-
-    addSectionTitle(doc, "5. Destination-Wise Breakdown");
-    for (const dest of destinations) {
-      addTwoColRow(doc, `${dest.name} (${dest.expenseCount} expenses)`, formatINR(dest.totalPaise));
-    }
-
-    addSectionTitle(doc, "6. Daily Expenditure Summary");
-    for (const day of daily) {
-      addTwoColRow(
-        doc,
-        `Day ${day.dayNumber || "-"} — ${formatDateDisplay(day.date)} (${day.destinationName || "-"}, ${day.expenseCount} items)`,
-        formatINR(day.totalPaise)
-      );
-    }
-
+    addFooter(doc);
     doc.end();
   });
 }
@@ -160,39 +255,48 @@ export async function generateFamilyPdfBuffer(familyId: string): Promise<Buffer>
   if (!famData || !trip) throw new AppError("Family analytics not found", 404);
 
   return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ margin: 40, size: "A4" });
+    const doc = new PDFDocument({ margin: 48, size: "A4", bufferPages: true });
     const chunks: Buffer[] = [];
     doc.on("data", (c) => chunks.push(c));
     doc.on("end", () => resolve(Buffer.concat(chunks)));
     doc.on("error", reject);
 
-    addPdfHeader(doc, `Family Statement — ${famData.familyName}`, trip.name);
+    addReportHeader(doc, famData.familyName, trip.name);
 
-    addSectionTitle(doc, "Family Overview");
-    addTwoColRow(doc, "Family Name", famData.familyName, true);
-    addTwoColRow(doc, "Members Count", String(famData.memberCount));
-    addTwoColRow(doc, "Total Family Expenditure", formatINR(famData.totalPaise), true);
-    addTwoColRow(doc, "Average Per Member", formatINR(famData.avgPerMemberPaise));
+    addSectionTitle(doc, "1. Family summary");
+    addTable(
+      doc,
+      ["Item", "Value"],
+      [
+        ["Members", String(famData.memberCount)],
+        ["Family share", formatRs(famData.totalPaise)],
+        ["Average per person", formatRs(famData.avgPerMemberPaise)],
+      ],
+      [360, 139]
+    );
 
-    addSectionTitle(doc, "Individual Member Expenditure");
-    for (const m of famData.members) {
-      addTwoColRow(doc, m.name, formatINR(m.totalPaise));
-    }
+    addSectionTitle(doc, "2. Members");
+    addTable(
+      doc,
+      ["Name", "Share"],
+      famData.members.map((m) => [m.name, formatRs(m.totalPaise)]),
+      [360, 139]
+    );
 
-    addSectionTitle(doc, "Category-Wise Expenditure");
-    for (const c of famData.categoryBreakdown) {
-      addTwoColRow(doc, c.name, formatINR(c.totalPaise));
-    }
+    addSectionTitle(doc, "3. Expenses");
+    addTable(
+      doc,
+      ["Date", "Expense", "Place", "Family share"],
+      famData.transactions.map((tx) => [
+        formatDateDisplay(tx.expenseDate),
+        tx.title,
+        tx.destinationName,
+        formatRs(tx.familyAllocatedPaise),
+      ]),
+      [80, 200, 90, 129]
+    );
 
-    addSectionTitle(doc, "Allocated Transactions");
-    for (const tx of famData.transactions) {
-      addTwoColRow(
-        doc,
-        `${formatDateDisplay(tx.expenseDate)} | ${tx.title} (${tx.destinationName} • ${tx.categoryName})`,
-        formatINR(tx.familyAllocatedPaise)
-      );
-    }
-
+    addFooter(doc);
     doc.end();
   });
 }
@@ -209,52 +313,68 @@ export async function generateMemberPdfBuffer(memberId: string): Promise<Buffer>
   if (!indData || !trip) throw new AppError("Member analytics not found", 404);
 
   return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ margin: 40, size: "A4" });
+    const doc = new PDFDocument({ margin: 48, size: "A4", bufferPages: true });
     const chunks: Buffer[] = [];
     doc.on("data", (c) => chunks.push(c));
     doc.on("end", () => resolve(Buffer.concat(chunks)));
     doc.on("error", reject);
 
-    addPdfHeader(doc, `Individual Statement — ${indData.name}`, `${indData.familyName} | ${trip.name}`);
+    addReportHeader(doc, indData.name, `${indData.familyName}  |  ${trip.name}`);
 
-    addSectionTitle(doc, "Member Summary");
-    addTwoColRow(doc, "Traveller", indData.name, true);
-    addTwoColRow(doc, "Family", indData.familyName);
-    addTwoColRow(doc, "Total Allocated Expenditure", formatINR(indData.totalPaise), true);
+    addSectionTitle(doc, "1. Summary");
+    addTable(
+      doc,
+      ["Item", "Value"],
+      [
+        ["Family", indData.familyName],
+        ["Total share", formatRs(indData.totalPaise)],
+      ],
+      [360, 139]
+    );
 
-    addSectionTitle(doc, "Category Totals");
-    for (const c of indData.categoryBreakdown) {
-      addTwoColRow(doc, c.name, formatINR(c.totalPaise));
-    }
+    addSectionTitle(doc, "2. Expenses");
+    addTable(
+      doc,
+      ["Date", "Expense", "Place", "Share"],
+      indData.transactions.map((tx) => [
+        formatDateDisplay(tx.expenseDate),
+        tx.title,
+        tx.destinationName,
+        formatRs(tx.allocatedAmountPaise),
+      ]),
+      [80, 200, 90, 129]
+    );
 
-    addSectionTitle(doc, "Chronological Expense History");
-    for (const tx of indData.transactions) {
-      addTwoColRow(
-        doc,
-        `${formatDateDisplay(tx.expenseDate)} | ${tx.title} (${tx.categoryName} • ${tx.destinationName})`,
-        formatINR(tx.allocatedAmountPaise)
-      );
-    }
-
+    addFooter(doc);
     doc.end();
   });
 }
 
+function styleSheet(sheet: ExcelJS.Worksheet) {
+  const header = sheet.getRow(1);
+  header.font = { bold: true, color: { argb: "FF111827" } };
+  header.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF3F4F6" } };
+  header.alignment = { vertical: "middle" };
+  sheet.views = [{ state: "frozen", ySplit: 1 }];
+}
+
+function moneyColumn(sheet: ExcelJS.Worksheet, key: string) {
+  sheet.getColumn(key).numFmt = "#,##,##0.00";
+  sheet.getColumn(key).alignment = { horizontal: "right" };
+}
+
 export async function generateTripExcelBuffer(tripId: string): Promise<Buffer> {
-  const [overview, families, individuals, categories, daily, destinations, expenses] = await Promise.all([
+  const [overview, families, individuals, destinations, expenses] = await Promise.all([
     getOverviewAnalytics(tripId),
     getFamilyAnalytics(tripId),
     getIndividualAnalytics(tripId),
-    getCategoryAnalytics(tripId),
-    getDailyAnalytics(tripId),
     getDestinationAnalytics(tripId),
     prisma.expense.findMany({
       where: { tripId, deletedAt: null },
       include: {
         category: true,
-        subcategory: true,
         destination: true,
-        splits: { include: { member: true, family: true } },
+        paidByUser: { select: { name: true } },
       },
       orderBy: [{ expenseDate: "asc" }, { createdAt: "asc" }],
     }),
@@ -264,188 +384,101 @@ export async function generateTripExcelBuffer(tripId: string): Promise<Buffer> {
   wb.creator = "TripLedger";
   wb.created = new Date();
 
-  const styleHeader = (row: ExcelJS.Row) => {
-    row.font = { bold: true, color: { argb: "FFFFFFFF" } };
-    row.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F4C3A" } };
-  };
-
-  // 1. Overview
-  const sOverview = wb.addWorksheet("Overview");
-  sOverview.columns = [
-    { header: "Metric", key: "metric", width: 35 },
-    { header: "Value", key: "value", width: 28 },
+  const summary = wb.addWorksheet("Summary");
+  summary.columns = [
+    { header: "Item", key: "item", width: 28 },
+    { header: "Value", key: "value", width: 36 },
   ];
-  styleHeader(sOverview.getRow(1));
-  sOverview.addRows([
-    { metric: "Trip Name", value: overview.trip.name },
-    { metric: "Dates", value: `${formatDateDisplay(overview.trip.startDate)} - ${formatDateDisplay(overview.trip.endDate)}` },
-    { metric: "Total Travellers", value: overview.trip.memberCount },
-    { metric: "Total Expenditure (INR)", value: paiseToRupeesNumber(overview.summary.totalExpenditurePaise) },
-    { metric: "Reconciled Family Total (INR)", value: paiseToRupeesNumber(overview.summary.totalFamilyReconciledPaise) },
-    { metric: "Average Per Person (INR)", value: paiseToRupeesNumber(overview.summary.avgPerPersonPaise) },
-    { metric: "Total Expenses Recorded", value: overview.summary.expenseCount },
-    { metric: "Average Daily Expenditure (INR)", value: paiseToRupeesNumber(overview.summary.avgDailyPaise) },
-    { metric: "Configured Trip Budget (INR)", value: paiseToRupeesNumber(overview.summary.totalBudgetPaise) },
-    { metric: "Remaining Budget (INR)", value: paiseToRupeesNumber(overview.summary.remainingBudgetPaise) },
+  styleSheet(summary);
+  summary.addRows([
+    { item: "Trip", value: overview.trip.name },
+    {
+      item: "Dates",
+      value: `${formatDateDisplay(overview.trip.startDate)} to ${formatDateDisplay(overview.trip.endDate)}`,
+    },
+    { item: "People", value: overview.trip.memberCount },
+    { item: "Total spent (Rs.)", value: paiseToRupeesNumber(overview.summary.totalExpenditurePaise) },
+    { item: "Average per person (Rs.)", value: paiseToRupeesNumber(overview.summary.avgPerPersonPaise) },
+    { item: "Bills recorded", value: overview.summary.expenseCount },
   ]);
+  summary.getColumn("value").alignment = { horizontal: "left" };
 
-  // 2. All Expenses
-  const sExpenses = wb.addWorksheet("All Expenses");
-  sExpenses.columns = [
+  const expenseSheet = wb.addWorksheet("Expenses");
+  expenseSheet.columns = [
     { header: "Date", key: "date", width: 14 },
-    { header: "Title", key: "title", width: 36 },
-    { header: "Destination", key: "destination", width: 16 },
+    { header: "Expense", key: "title", width: 28 },
+    { header: "Place", key: "place", width: 14 },
     { header: "Category", key: "category", width: 22 },
-    { header: "Subcategory", key: "subcategory", width: 20 },
-    { header: "Sharing Type", key: "sharing", width: 18 },
-    { header: "Payment Mode", key: "payment", width: 16 },
-    { header: "Vendor", key: "vendor", width: 22 },
-    { header: "Amount (INR)", key: "amount", width: 15 },
-    { header: "Split Summary", key: "splits", width: 45 },
+    { header: "Paid by", key: "paidBy", width: 22 },
+    { header: "Amount (Rs.)", key: "amount", width: 16 },
+    { header: "Notes", key: "notes", width: 55 },
   ];
-  styleHeader(sExpenses.getRow(1));
+  styleSheet(expenseSheet);
+  moneyColumn(expenseSheet, "amount");
   for (const exp of expenses) {
-    sExpenses.addRow({
+    expenseSheet.addRow({
       date: formatDateDisplay(exp.expenseDate),
       title: exp.title,
-      destination: exp.destination.name,
+      place: exp.destination.name,
       category: exp.category.name,
-      subcategory: exp.subcategory?.name || "-",
-      sharing: exp.sharingType,
-      payment: exp.paymentMode,
-      vendor: exp.vendorName || "-",
+      paidBy: exp.paidByUser?.name || "-",
       amount: paiseToRupeesNumber(exp.amountPaise),
-      splits: exp.splits
-        .map((s) => `${s.member.name}: ${formatINR(s.allocatedAmountPaise)}`)
-        .join(", "),
+      notes: exp.notes || "",
     });
   }
 
-  // 3. Family Summary
-  const sFamilies = wb.addWorksheet("Family Summary");
-  sFamilies.columns = [
-    { header: "Family", key: "name", width: 28 },
-    { header: "Members", key: "members", width: 10 },
-    { header: "Total Expenditure (INR)", key: "total", width: 22 },
-    { header: "Avg Per Member (INR)", key: "avg", width: 20 },
-    { header: "Food (INR)", key: "food", width: 14 },
-    { header: "Transport (INR)", key: "transport", width: 16 },
-    { header: "Accommodation (INR)", key: "accommodation", width: 20 },
-    { header: "Sightseeing (INR)", key: "sightseeing", width: 16 },
-    { header: "Shopping (INR)", key: "shopping", width: 16 },
-    { header: "Other (INR)", key: "other", width: 14 },
+  const familySheet = wb.addWorksheet("Families");
+  familySheet.columns = [
+    { header: "Family", key: "name", width: 24 },
+    { header: "Members", key: "members", width: 12 },
+    { header: "Share (Rs.)", key: "share", width: 16 },
+    { header: "Average per person (Rs.)", key: "avg", width: 24 },
   ];
-  styleHeader(sFamilies.getRow(1));
-  for (const f of families) {
-    sFamilies.addRow({
-      name: f.familyName,
-      members: f.memberCount,
-      total: paiseToRupeesNumber(f.totalPaise),
-      avg: paiseToRupeesNumber(f.avgPerMemberPaise),
-      food: paiseToRupeesNumber(f.highlights.foodPaise),
-      transport: paiseToRupeesNumber(f.highlights.transportPaise),
-      accommodation: paiseToRupeesNumber(f.highlights.accommodationPaise),
-      sightseeing: paiseToRupeesNumber(f.highlights.sightseeingPaise),
-      shopping: paiseToRupeesNumber(f.highlights.shoppingPaise),
-      other: paiseToRupeesNumber(f.highlights.otherPaise),
+  styleSheet(familySheet);
+  moneyColumn(familySheet, "share");
+  moneyColumn(familySheet, "avg");
+  for (const family of families) {
+    familySheet.addRow({
+      name: family.familyName,
+      members: family.memberCount,
+      share: paiseToRupeesNumber(family.totalPaise),
+      avg: paiseToRupeesNumber(family.avgPerMemberPaise),
     });
   }
 
-  // 4. Individual Summary
-  const sIndividuals = wb.addWorksheet("Individual Summary");
-  sIndividuals.columns = [
-    { header: "Member", key: "name", width: 24 },
-    { header: "Family", key: "family", width: 26 },
-    { header: "Total (INR)", key: "total", width: 15 },
-    { header: "Food (INR)", key: "food", width: 14 },
-    { header: "Transport (INR)", key: "transport", width: 16 },
-    { header: "Accommodation (INR)", key: "accommodation", width: 20 },
-    { header: "Sightseeing (INR)", key: "sightseeing", width: 16 },
-    { header: "Shopping (INR)", key: "shopping", width: 15 },
-    { header: "Miscellaneous (INR)", key: "misc", width: 18 },
+  const peopleSheet = wb.addWorksheet("People");
+  peopleSheet.columns = [
+    { header: "Name", key: "name", width: 26 },
+    { header: "Family", key: "family", width: 22 },
+    { header: "Share (Rs.)", key: "share", width: 16 },
   ];
-  styleHeader(sIndividuals.getRow(1));
-  for (const ind of individuals) {
-    sIndividuals.addRow({
-      name: ind.name,
-      family: ind.familyName,
-      total: paiseToRupeesNumber(ind.totalPaise),
-      food: paiseToRupeesNumber(ind.highlights.foodPaise),
-      transport: paiseToRupeesNumber(ind.highlights.transportPaise),
-      accommodation: paiseToRupeesNumber(ind.highlights.accommodationPaise),
-      sightseeing: paiseToRupeesNumber(ind.highlights.sightseeingPaise),
-      shopping: paiseToRupeesNumber(ind.highlights.shoppingPaise),
-      misc: paiseToRupeesNumber(ind.highlights.miscPaise),
+  styleSheet(peopleSheet);
+  moneyColumn(peopleSheet, "share");
+  for (const person of individuals) {
+    peopleSheet.addRow({
+      name: person.name,
+      family: person.familyName,
+      share: paiseToRupeesNumber(person.totalPaise),
     });
   }
 
-  // 5. Category Summary
-  const sCategories = wb.addWorksheet("Category Summary");
-  sCategories.columns = [
-    { header: "Category", key: "name", width: 28 },
-    { header: "Expense Count", key: "count", width: 15 },
-    { header: "Total (INR)", key: "total", width: 16 },
-    { header: "Share (%)", key: "share", width: 12 },
+  const placeSheet = wb.addWorksheet("Places");
+  placeSheet.columns = [
+    { header: "Place", key: "name", width: 16 },
+    { header: "From", key: "from", width: 14 },
+    { header: "To", key: "to", width: 14 },
+    { header: "Bills", key: "bills", width: 10 },
+    { header: "Amount (Rs.)", key: "amount", width: 16 },
   ];
-  styleHeader(sCategories.getRow(1));
-  for (const cat of categories) {
-    sCategories.addRow({
-      name: cat.name,
-      count: cat.expenseCount,
-      total: paiseToRupeesNumber(cat.totalPaise),
-      share: cat.sharePct,
-    });
-  }
-
-  // 6. Daily Summary
-  const sDaily = wb.addWorksheet("Daily Summary");
-  sDaily.columns = [
-    { header: "Day", key: "day", width: 8 },
-    { header: "Date", key: "date", width: 14 },
-    { header: "Destination", key: "dest", width: 16 },
-    { header: "Count", key: "count", width: 10 },
-    { header: "Total (INR)", key: "total", width: 15 },
-    { header: "Food (INR)", key: "food", width: 14 },
-    { header: "Transport (INR)", key: "transport", width: 16 },
-    { header: "Accommodation (INR)", key: "accommodation", width: 18 },
-    { header: "Sightseeing (INR)", key: "sightseeing", width: 16 },
-    { header: "Other (INR)", key: "other", width: 14 },
-  ];
-  styleHeader(sDaily.getRow(1));
-  for (const d of daily) {
-    sDaily.addRow({
-      day: d.dayNumber || "-",
-      date: formatDateDisplay(d.date),
-      dest: d.destinationName || "-",
-      count: d.expenseCount,
-      total: paiseToRupeesNumber(d.totalPaise),
-      food: paiseToRupeesNumber(d.foodPaise),
-      transport: paiseToRupeesNumber(d.transportPaise),
-      accommodation: paiseToRupeesNumber(d.accommodationPaise),
-      sightseeing: paiseToRupeesNumber(d.sightseeingPaise),
-      other: paiseToRupeesNumber(d.otherPaise),
-    });
-  }
-
-  // 7. Destination Summary
-  const sDest = wb.addWorksheet("Destination Summary");
-  sDest.columns = [
-    { header: "Destination", key: "name", width: 22 },
-    { header: "Arrival", key: "arrival", width: 14 },
-    { header: "Departure", key: "departure", width: 14 },
-    { header: "Expense Count", key: "count", width: 15 },
-    { header: "Total (INR)", key: "total", width: 16 },
-    { header: "Hotel", key: "hotel", width: 28 },
-  ];
-  styleHeader(sDest.getRow(1));
-  for (const d of destinations) {
-    sDest.addRow({
-      name: d.name,
-      arrival: formatDateDisplay(d.arrivalDate),
-      departure: formatDateDisplay(d.departureDate),
-      count: d.expenseCount,
-      total: paiseToRupeesNumber(d.totalPaise),
-      hotel: d.hotelName || "-",
+  styleSheet(placeSheet);
+  moneyColumn(placeSheet, "amount");
+  for (const dest of destinations) {
+    placeSheet.addRow({
+      name: dest.name,
+      from: formatDateDisplay(dest.arrivalDate),
+      to: formatDateDisplay(dest.departureDate),
+      bills: dest.expenseCount,
+      amount: paiseToRupeesNumber(dest.totalPaise),
     });
   }
 

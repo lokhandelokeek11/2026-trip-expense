@@ -78,11 +78,12 @@ export function DashboardPage() {
   const tripProgressPct =
     now < start ? 0 : now > end ? 100 : Math.round((elapsed / totalSpan) * 100);
 
+  const todayKey = now.toISOString().slice(0, 10);
   const currentDest =
     destinations.find((d) => {
-      const a = new Date(d.arrivalDate);
-      const dep = new Date(d.departureDate);
-      return now >= a && now <= dep;
+      const from = d.arrivalDate.slice(0, 10);
+      const to = d.departureDate.slice(0, 10);
+      return from <= todayKey && todayKey <= to;
     }) || destinations[0];
 
   const budgetUsedPct =
@@ -305,7 +306,7 @@ export function DashboardPage() {
         {/* Daily Expense Bar Chart */}
         <Card className="cursor-pointer" onClick={() => navigate("/daily")}>
           <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle>Daily Expenditure (10-Day Timeline)</CardTitle>
+            <CardTitle>Daily Expenditure ({overview.trip.totalDays}-Day Timeline)</CardTitle>
             <ArrowUpRight className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent className="h-64">

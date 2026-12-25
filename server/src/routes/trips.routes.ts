@@ -168,7 +168,7 @@ router.patch("/:id", requireAdmin, async (req, res, next) => {
   }
 });
 
-router.patch("/:tripId/days/:dayId", requireAdmin, async (req, res, next) => {
+router.patch("/:tripId/days/:dayId", async (req, res, next) => {
   try {
     const schema = z.object({
       destinationId: z.string().uuid().nullable().optional(),
