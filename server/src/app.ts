@@ -1,0 +1,88 @@
+import express from "express";
+import cors from "cors";
+import helmet from "helmet";
+import morgan from "morgan";
+import rateLimit from "express-rate-limit";
+import { env } from "./config/env";
+import { errorHandler } from "./middleware/error";
+import authRoutes from "./routes/auth.routes";
+import tripsRoutes from "./routes/trips.routes";
+import familiesRoutes from "./routes/families.routes";
+import membersRoutes from "./routes/members.routes";
+import categoriesRoutes from "./routes/categories.routes";
+import destinationsRoutes from "./routes/destinations.routes";
+import expensesRoutes from "./routes/expenses.routes";
+import budgetsRoutes from "./routes/budgets.routes";
+import analyticsRoutes from "./routes/analytics.routes";
+import receiptsRoutes from "./routes/receipts.routes";
+import reportsRoutes from "./routes/reports.routes";
+
+export function createApp() {
+  const app = express();
+
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: "cross-origin" },
+    })
+  );
+
+  app.use(
+    cors({
+      origin: env.clientUrl.split(",").map((s) => s.trim()),
+      credentials: true,
+    })
+  );
+
+  app.use(express.json({ limit: "2mb" }));
+  app.use(express.urlencoded({ extended: true }));
+
+  if (env.nodeEnv !== "test") {
+    app.use(morgan("dev"));
+  }
+
+  const apiLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 1000,
+    standardHeaders: true,
+    legacyHeaders: false,
+  });
+
+  const authLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 100,
+    standardHeaders: true,
+    legacyHeaders: false,
+  });
+
+  app.use("/api", apiLimiter);
+  app.use("/api/auth/login", authLimiter);
+
+  app.get("/api/health", (_req, res) => {
+    res.json({
+      success: true,
+      service: "TripLedger API",
+      status: "ok",
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  app.use("/api/auth", authRoutes);
+  app.use("/api/trips", tripsRoutes);
+  app.use("/api/families", familiesRoutes);
+  app.use("/api/members", membersRoutes);
+  app.use("/api/categories", categoriesRoutes);
+  app.use("/api/destinations", destinationsRoutes);
+  app.use("/api/expenses", expensesRoutes);
+  app.use("/api/budgets", budgetsRoutes);
+  app.use("/api/analytics", analyticsRoutes);
+  app.use("/api/reports", reportsRoutes);
+  app.use("/api", receiptsRoutes);
+
+  app.use((_req, res) => {
+    res.status(404).json({ success: false, message: "Endpoint not found" });
+  });
+
+  app.use(errorHandler);
+
+  return app;
+}

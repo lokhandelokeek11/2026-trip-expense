@@ -1,0 +1,305 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  MEMBER
+}
+
+enum SharingType {
+  ALL_MEMBERS
+  FAMILY_WISE
+  SELECTED_MEMBERS
+  CUSTOM_SPLIT
+}
+
+enum PaymentMode {
+  CASH
+  UPI
+  CREDIT_CARD
+  DEBIT_CARD
+  ONLINE_TRANSFER
+  OTHER
+}
+
+enum StorageProvider {
+  SUPABASE
+  LOCAL
+}
+
+model Trip {
+  id               String        @id @default(uuid())
+  name             String
+  tagline          String        @default("Every Rupee. Every Journey. Accounted For.")
+  startDate        DateTime
+  endDate          DateTime
+  currency         String        @default("INR")
+  totalBudgetPaise Int           @default(0)
+  isActive         Boolean       @default(true)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  destinations Destination[]
+  tripDays     TripDay[]
+  families     Family[]
+  members      Member[]
+  categories   Category[]
+  expenses     Expense[]
+  budgets      Budget[]
+  activityLogs ActivityLog[]
+}
+
+model Destination {
+  id            String    @id @default(uuid())
+  tripId        String
+  name          String
+  arrivalDate   DateTime
+  departureDate DateTime
+  sortOrder     Int       @default(0)
+  notes         String?
+  hotelName     String?
+  hotelAddress  String?
+  hotelPhone    String?
+  hotelCheckIn  String?
+  hotelCheckOut String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  trip     Trip      @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  tripDays TripDay[]
+  expenses Expense[]
+
+  @@index([tripId])
+}
+
+model TripDay {
+  id            String   @id @default(uuid())
+  tripId        String
+  date          DateTime
+  dayNumber     Int
+  destinationId String?
+  notes         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  trip        Trip         @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  destination Destination? @relation(fields: [destinationId], references: [id], onDelete: SetNull)
+
+  @@unique([tripId, date])
+  @@index([tripId])
+}
+
+model Family {
+  id                String   @id @default(uuid())
+  tripId            String
+  name              String
+  code              String?
+  description       String?
+  sortOrder         Int      @default(0)
+  allowMemberExport Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  trip          Trip           @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  members       Member[]
+  expenseSplits ExpenseSplit[]
+
+  @@index([tripId])
+}
+
+model Member {
+  id          String   @id @default(uuid())
+  tripId      String
+  familyId    String
+  name        String
+  email       String?
+  phone       String?
+  isAdmin     Boolean  @default(false)
+  isActive    Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  avatarColor String   @default("#14532d")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  trip          Trip           @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  family        Family         @relation(fields: [familyId], references: [id], onDelete: Restrict)
+  user          User?
+  expenseSplits ExpenseSplit[]
+
+  @@index([tripId])
+  @@index([familyId])
+}
+
+model User {
+  id           String    @id @default(uuid())
+  memberId     String?   @unique
+  email        String    @unique
+  name         String
+  passwordHash String
+  role         UserRole  @default(MEMBER)
+  isActive     Boolean   @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  member           Member?       @relation(fields: [memberId], references: [id], onDelete: SetNull)
+  paidExpenses     Expense[]     @relation("PaidByUser")
+  createdExpenses  Expense[]     @relation("CreatedByUser")
+  uploadedReceipts Receipt[]
+  activityLogs     ActivityLog[]
+}
+
+model Category {
+  id        String   @id @default(uuid())
+  tripId    String
+  name      String
+  slug      String
+  icon      String   @default("Tag")
+  color     String   @default("#166534")
+  isSystem  Boolean  @default(false)
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  trip          Trip          @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  subcategories Subcategory[]
+  expenses      Expense[]
+  budgets       Budget[]
+
+  @@unique([tripId, slug])
+  @@index([tripId])
+}
+
+model Subcategory {
+  id         String   @id @default(uuid())
+  categoryId String
+  name       String
+  slug       String
+  isActive   Boolean  @default(true)
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  category Category  @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  expenses Expense[]
+
+  @@unique([categoryId, slug])
+  @@index([categoryId])
+}
+
+model Expense {
+  id                String      @id @default(uuid())
+  clientId          String?     @unique
+  tripId            String
+  title             String
+  description       String?
+  amountPaise       Int
+  expenseDate       DateTime
+  expenseTime       String?
+  destinationId     String
+  categoryId        String
+  subcategoryId     String?
+  sharingType       SharingType @default(ALL_MEMBERS)
+  paymentMode       PaymentMode @default(UPI)
+  vendorName        String?
+  notes             String?
+  tags              String[]    @default([])
+  selectedFamilyIds String[]    @default([])
+  paidByUserId      String
+  createdBy         String
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+  deletedAt         DateTime?
+
+  trip          Trip           @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  destination   Destination    @relation(fields: [destinationId], references: [id], onDelete: Restrict)
+  category      Category       @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  subcategory   Subcategory?   @relation(fields: [subcategoryId], references: [id], onDelete: SetNull)
+  paidByUser    User           @relation("PaidByUser", fields: [paidByUserId], references: [id], onDelete: Restrict)
+  createdByUser User           @relation("CreatedByUser", fields: [createdBy], references: [id], onDelete: Restrict)
+  splits        ExpenseSplit[]
+  receipts      Receipt[]
+
+  @@index([tripId, deletedAt])
+  @@index([tripId, expenseDate])
+  @@index([destinationId])
+  @@index([categoryId])
+}
+
+model ExpenseSplit {
+  id                   String   @id @default(uuid())
+  expenseId            String
+  memberId             String
+  familyId             String
+  allocatedAmountPaise Int
+  createdAt            DateTime @default(now())
+
+  expense Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  member  Member  @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  family  Family  @relation(fields: [familyId], references: [id], onDelete: Restrict)
+
+  @@unique([expenseId, memberId])
+  @@index([memberId])
+  @@index([familyId])
+}
+
+model Receipt {
+  id              String          @id @default(uuid())
+  expenseId       String
+  fileName        String
+  mimeType        String
+  sizeBytes       Int
+  storageProvider StorageProvider @default(LOCAL)
+  storagePath     String
+  publicUrl       String?
+  uploadedBy      String
+  createdAt       DateTime        @default(now())
+
+  expense  Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  uploader User    @relation(fields: [uploadedBy], references: [id], onDelete: Restrict)
+
+  @@index([expenseId])
+}
+
+model Budget {
+  id                   String   @id @default(uuid())
+  tripId               String
+  categoryId           String?
+  allocatedAmountPaise Int
+  alertThresholdPct    Int      @default(80)
+  notes                String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  trip     Trip      @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  category Category? @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([tripId, categoryId])
+  @@index([tripId])
+}
+
+model ActivityLog {
+  id         String   @id @default(uuid())
+  tripId     String?
+  userId     String?
+  actorName  String
+  action     String
+  entityType String
+  entityId   String
+  details    Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  trip Trip? @relation(fields: [tripId], references: [id], onDelete: SetNull)
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([tripId, createdAt])
+  @@index([entityType, entityId])
+}
